@@ -14,6 +14,25 @@ async function findId(kind, name, year, key) {
     return data.results.length > 0 ? data.results[0].id : null;   // the first result is the best match
 }
 
+// Years to try, in order: the exact one, then one before and one after.
+// Letterboxd and TMDB do not always agree (festival year vs release year).
+function yearsToTry(year) {
+    const n = Number(year);
+    if (!year || !Number.isInteger(n)) return [year];   // no year, or a strange one: a single try
+    return [n, n - 1, n + 1];
+}
+
+// Tries each year in turn, movie first and then series. Returns { kind, id } or null
+async function findMatch(name, year, key) {
+    for (const y of yearsToTry(year)) {
+        for (const kind of ["movie", "tv"]) {
+            const id = await findId(kind, name, y, key);
+            if (id !== null) return { kind, id };
+        }
+    }
+    return null;
+}
+
 module.exports = async (req, res) => {
     // Vercel runs this function every time someone opens the address
     const { name, year } = req.query;   // the values after the "?" in the link
@@ -23,14 +42,9 @@ module.exports = async (req, res) => {
     if (!key){return res.status(500).json({ error: "Server is not configured"});}
 
     try {
-        // movies first, then series if no movie matches
-        let kind = "movie";
-        let id = await findId("movie", name, year, key);
-        if (id === null) {
-            kind = "tv";
-            id = await findId("tv", name, year, key);
-        }
-        if (id === null) {return res.status(404).json({ error: "Not found"});}   // the app relies on this exact text
+        const match = await findMatch(name, year, key);
+        if (match === null) {return res.status(404).json({ error: "Not found"});}   // the app relies on this exact text
+        const { kind, id } = match;
 
         const response = await fetch(`${TMDB}/${kind}/${id}?api_key=${key}&language=en-US&append_to_response=external_ids`);
         if (!response.ok) throw new Error("TMDB error");
