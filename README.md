@@ -6,7 +6,7 @@ It keeps the TMDB API key on the server, so the key is never shipped inside the 
  
 ## How it works
  
-BoxdList sends a film name and year. The function searches TMDB for a film and, if there is none, for a TV series. It takes the best match and sends back only the genres, the runtime, the synopsis and the IMDb id.
+BoxdList sends a film name and year. The function searches TMDB for a film and, if there is none, for a TV series. It takes the best match and sends back only the genres, the runtime, the synopsis, the IMDb id and the poster path.
  
 Letterboxd and TMDB do not always agree on the year (for example, a festival premiere in one year and the release in the next). If nothing matches the exact year, the function tries the year before and then the year after, always film first and series second.
  
@@ -28,11 +28,12 @@ Example response:
   "genres": ["Comedy", "Romance"],
   "runtime": 122,
   "overview": "...",
-  "imdb_id": "tt0211915"
+  "imdb_id": "tt0211915",
+  "poster_path": "/abc123.jpg"
 }
 ```
  
-`runtime` is in minutes. It is `null` for TV series, because TMDB only has the length of one episode. TMDB may also return an empty `overview` or a missing `runtime` for some films. `imdb_id` is the IMDb id of the match. It is `null` when TMDB does not know it.
+`runtime` is in minutes. It is `null` for TV series, because TMDB only has the length of one episode. TMDB may also return an empty `overview` or a missing `runtime` for some films. `imdb_id` is the IMDb id of the match. It is `null` when TMDB does not know it. `poster_path` is only the end of the image address, for example `/abc123.jpg`. The app adds the base address and the size, so the proxy never sends or resizes images. It is `null` when TMDB has no poster.
  
 For series, the year is matched with the first air date.
  
