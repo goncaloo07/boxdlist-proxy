@@ -57,6 +57,8 @@ module.exports = async (req, res) => {
             overview: details.overview,   // the synopsis
             // some titles have no IMDb id, so fall back to null
             imdb_id: details.external_ids?.imdb_id || null,
+            // some titles have no poster, so fall back to null
+            poster_path: details.poster_path || null,
         };
         res.setHeader("Cache-Control", "s-maxage=86400");   // Vercel keeps this answer for 1 day
         res.status(200).json(result);
