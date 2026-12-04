@@ -1,4 +1,10 @@
 const TMDB = "https://api.themoviedb.org/3";
+const TIMEOUT_MS = 3000;   // each TMDB call gives up after this
+
+// fetch that gives up after TIMEOUT_MS, so one slow call cannot stall the answer
+function tmdbFetch(url) {
+    return fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+}
 
 // Searches one kind ("movie" or "tv") and returns the id of the best match, or null
 async function findId(kind, name, year, key) {
@@ -8,27 +14,28 @@ async function findId(kind, name, year, key) {
         const param = kind === "movie" ? "year" : "first_air_date_year";
         url += `&${param}=${encodeURIComponent(year)}`;
     }
-    const response = await fetch(url);
+    const response = await tmdbFetch(url);
     if (!response.ok) throw new Error("TMDB error");   // caught below, becomes a 502
     const data = await response.json();
     return data.results.length > 0 ? data.results[0].id : null;   // the first result is the best match
 }
 
-// Years to try, in order: the exact one, then one before and one after.
+// Years to try, in rounds. The searches of one round run at the same time.
 // Letterboxd and TMDB do not always agree (festival year vs release year).
-function yearsToTry(year) {
+function roundsToTry(year) {
     const n = Number(year);
-    if (!year || !Number.isInteger(n)) return [year];   // no year, or a strange one: a single try
-    return [n, n - 1, n + 1];
+    if (!year || !Number.isInteger(n)) return [[year]];   // no year, or a strange one: a single try
+    return [[n], [n - 1, n + 1]];   // the exact year first, the neighbours only if it fails
 }
 
-// Tries each year in turn, movie first and then series. Returns { kind, id } or null
+// Returns { kind, id } or null
 async function findMatch(name, year, key) {
-    for (const y of yearsToTry(year)) {
-        for (const kind of ["movie", "tv"]) {
-            const id = await findId(kind, name, y, key);
-            if (id !== null) return { kind, id };
-        }
+    for (const years of roundsToTry(year)) {
+        // every year x kind of this round, in priority order: movie before series, earlier year first
+        const tries = years.flatMap(y => ["movie", "tv"].map(kind => ({ kind, y })));
+        const ids = await Promise.all(tries.map(t => findId(t.kind, name, t.y, key)));
+        const hit = ids.findIndex(id => id !== null);   // the first one with a result wins
+        if (hit !== -1) return { kind: tries[hit].kind, id: ids[hit] };
     }
     return null;
 }
@@ -46,7 +53,7 @@ module.exports = async (req, res) => {
         if (match === null) {return res.status(404).json({ error: "Not found"});}   // the app relies on this exact text
         const { kind, id } = match;
 
-        const response = await fetch(`${TMDB}/${kind}/${id}?api_key=${key}&language=en-US&append_to_response=external_ids`);
+        const response = await tmdbFetch(`${TMDB}/${kind}/${id}?api_key=${key}&language=en-US&append_to_response=external_ids`);
         if (!response.ok) throw new Error("TMDB error");
         const details = await response.json();
 
